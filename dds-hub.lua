@@ -426,6 +426,7 @@ local Pages = {
 	"🚗  Vehicle Controller",
 	"🧠  Tìm Brainrot",
 	"♙  Người chơi",
+	"🎬  Cinematic",
 	"▣  Thống kê",
 	"⚙  Cài đặt",
 	"ⓘ  Thông tin"
@@ -439,8 +440,8 @@ for i,name in ipairs(Pages) do
 	local b = Button(
 		Side,
 		name,
-		UDim2.new(1,-16,0,38),
-		UDim2.new(0,8,0,10+(i-1)*42)
+		UDim2.new(1,-16,0,34),
+		UDim2.new(0,8,0,6+(i-1)*37)
 	)
 	b.TextXAlignment = Enum.TextXAlignment.Left
 	b.TextSize = 11
@@ -471,6 +472,81 @@ end
 PageFrames[1].Visible = true
 PageButtons[1].BackgroundColor3 = Color3.fromRGB(55,43,20)
 PageButtons[1].TextColor3 = C.GOLD
+
+
+--==================================================
+-- CINEMATIC / SCR CONTROL
+--==================================================
+
+local SCRFeatureEnabled = false
+
+local function SetSCRFeatureEnabled(enabled)
+	SCRFeatureEnabled = enabled == true
+
+	local scannerGui = PlayerGui:FindFirstChild("VehicleScannerTest")
+	if not scannerGui then
+		return
+	end
+
+	local floatingButton = scannerGui:FindFirstChild("FloatingVehicleButton", true)
+	local scannerPanel = scannerGui:FindFirstChild("ScannerPanel", true)
+
+	if floatingButton then
+		floatingButton.Visible = SCRFeatureEnabled
+	end
+
+	if not SCRFeatureEnabled and scannerPanel then
+		scannerPanel.Visible = false
+	end
+end
+
+local CinematicPage = PageFrames[6]
+
+local _,_,SCRStatusText = Card(
+	CinematicPage,
+	"🚗 THÁO DÀN ÁO — quản lý part xe",
+	"ĐANG TẮT",
+	UDim2.new(0,15,0,15),
+	UDim2.new(0,430,0,75)
+)
+
+SCRStatusText.TextSize = 15
+SCRStatusText.TextColor3 = C.RED
+
+Label(
+	CinematicPage,
+	"BẬT = hiện nút nổi 🚗 để dùng.",
+	12,
+	UDim2.new(0,18,0,105),
+	Enum.Font.GothamMedium,
+	C.WHITE
+)
+
+Label(
+	CinematicPage,
+	"TẮT = ẩn nút nổi, đóng bảng.",
+	12,
+	UDim2.new(0,18,0,130),
+	Enum.Font.GothamMedium,
+	C.GRAY
+)
+
+local SCRToggle = MakeToggle(
+	CinematicPage,
+	"🚗 DÀN ÁO",
+	UDim2.new(0,15,0,170),
+	function(enabled)
+		SetSCRFeatureEnabled(enabled)
+		if enabled then
+			SCRStatusText.Text = "ĐANG BẬT"
+			SCRStatusText.TextColor3 = C.GREEN
+		else
+			SCRStatusText.Text = "ĐANG TẮT"
+			SCRStatusText.TextColor3 = C.RED
+		end
+	end,
+	false
+)
 
 --==================================================
 -- HOME
@@ -1153,7 +1229,7 @@ AutoSitToggle = MakeToggle(
 -- STATISTICS
 --==================================================
 
-local StatsPage = PageFrames[6]
+local StatsPage = PageFrames[7]
 
 local _,_,StatLaps = Card(
 	StatsPage,
@@ -1207,7 +1283,7 @@ local _,_,StatStatus = Card(
 -- SETTINGS
 --==================================================
 
-local SettingsPage = PageFrames[7]
+local SettingsPage = PageFrames[8]
 
 local NotifyToggle = MakeToggle(
 	SettingsPage,
@@ -1233,7 +1309,7 @@ local StatusToggle = MakeToggle(
 -- INFO
 --==================================================
 
-local InfoPage = PageFrames[8]
+local InfoPage = PageFrames[9]
 
 local InfoTitle = Label(
 	InfoPage,
@@ -3001,4 +3077,3666 @@ print("[DDS] VEHICLE CONTROLLER: READY")
 print("[DDS] BOOST POWER:",BOOST_POWER)
 print("[DDS] BRAINROT DETECTOR: READY")
 print("[DDS] BRAINROT MODE: NO TELEPORT")
-print("[DDS] SESSION TIMER STARTED")
+print("[DDS] SESSION TIMER STARTED")\n\n--==================================================\n-- MINI VEHICLE SCANNER MODULE (SOURCE PRESERVED)\n--==================================================\n\n--==================================================
+-- MINI VEHICLE SCANNER
+-- FINAL BLACK & GOLD
+-- DDS HUB STYLE
+--
+-- BODY > PAINT > LIVERY > LIGHTS > CHASSIS > OTHER
+--
+-- FIX:
+-- 1. SCAN XE ỔN ĐỊNH
+-- 2. SEAT + VEHICLESEAT
+-- 3. KACA = MICA -> BODY
+-- 4. LỌC TÊN PART QUÁ NGẮN
+-- 5. KACA / MICA ƯU TIÊN TRONG BODY
+-- 6. HIGHLIGHT + BOX FALLBACK
+-- 7. THÁO PART
+-- 8. THÁO CẢ CỤM
+-- 9. KHÔI PHỤC
+-- 10. NÚT 🚗 TO + KÉO ĐƯỢC
+-- 11. GIỮ PART ĐÃ THÁO SAU KHI XUỐNG XE
+--==================================================
+
+--==================================================
+-- SERVICES
+--==================================================
+
+local Players =
+    game:GetService("Players")
+
+local UIS =
+    game:GetService("UserInputService")
+
+local LP =
+    Players.LocalPlayer
+
+local PlayerGui =
+    LP:WaitForChild("PlayerGui")
+
+--==================================================
+-- CLEAN OLD UI
+--==================================================
+
+local old =
+    PlayerGui:FindFirstChild(
+        "VehicleScannerTest"
+    )
+
+if old then
+    old:Destroy()
+end
+
+--==================================================
+-- COLORS
+--==================================================
+
+local BLACK =
+    Color3.fromRGB(
+        8, 8, 8
+    )
+
+local DARK =
+    Color3.fromRGB(
+        14, 14, 14
+    )
+
+local CARD =
+    Color3.fromRGB(
+        22, 22, 22
+    )
+
+local GOLD =
+    Color3.fromRGB(
+        255, 190, 35
+    )
+
+local GOLD_BRIGHT =
+    Color3.fromRGB(
+        255, 215, 75
+    )
+
+local WHITE =
+    Color3.fromRGB(
+        240, 240, 240
+    )
+
+local GRAY =
+    Color3.fromRGB(
+        145, 145, 145
+    )
+
+local RED =
+    Color3.fromRGB(
+        220, 65, 65
+    )
+
+--==================================================
+-- GUI
+--==================================================
+
+local gui =
+    Instance.new("ScreenGui")
+
+gui.Name =
+    "VehicleScannerTest"
+
+gui.ResetOnSpawn =
+    false
+
+gui.IgnoreGuiInset =
+    true
+
+gui.DisplayOrder =
+    999999
+
+gui.ZIndexBehavior =
+    Enum.ZIndexBehavior.Global
+
+gui.Parent =
+    PlayerGui
+
+--==================================================
+-- HELPERS
+--==================================================
+
+local function corner(
+    obj,
+    radius
+)
+
+    local c =
+        Instance.new("UICorner")
+
+    c.CornerRadius =
+        UDim.new(
+            0,
+            radius or 8
+        )
+
+    c.Parent =
+        obj
+
+    return c
+
+end
+
+local function stroke(
+    obj,
+    color,
+    thickness
+)
+
+    local s =
+        Instance.new("UIStroke")
+
+    s.Color =
+        color
+
+    s.Thickness =
+        thickness or 1
+
+    s.Parent =
+        obj
+
+    return s
+
+end
+
+local function makeButton(
+    parent,
+    text,
+    size,
+    position
+)
+
+    local b =
+        Instance.new("TextButton")
+
+    b.Size =
+        size
+
+    b.Position =
+        position
+
+    b.BackgroundColor3 =
+        CARD
+
+    b.BorderSizePixel =
+        0
+
+    b.Text =
+        text
+
+    b.TextColor3 =
+        WHITE
+
+    b.TextSize =
+        9
+
+    b.Font =
+        Enum.Font.GothamBold
+
+    b.AutoButtonColor =
+        false
+
+    b.Parent =
+        parent
+
+    corner(
+        b,
+        7
+    )
+
+    stroke(
+        b,
+        Color3.fromRGB(
+            45, 45, 45
+        ),
+        1
+    )
+
+    return b
+
+end
+
+--==================================================
+-- MAIN PANEL
+--==================================================
+
+local main =
+    Instance.new("Frame")
+
+main.Name =
+    "ScannerPanel"
+
+main.Size =
+    UDim2.fromOffset(
+        286,
+        322
+    )
+
+main.Position =
+    UDim2.new(
+        0.5,
+        -143,
+        0.5,
+        -161
+    )
+
+main.BackgroundColor3 =
+    BLACK
+
+main.BorderSizePixel =
+    0
+
+main.Parent =
+    gui
+
+corner(
+    main,
+    12
+)
+
+stroke(
+    main,
+    GOLD,
+    1.4
+)
+
+--==================================================
+-- HEADER
+--==================================================
+
+local header =
+    Instance.new("Frame")
+
+header.Size =
+    UDim2.new(
+        1,
+        0,
+        0,
+        36
+    )
+
+header.BackgroundColor3 =
+    DARK
+
+header.BorderSizePixel =
+    0
+
+header.Parent =
+    main
+
+corner(
+    header,
+    12
+)
+
+local headerBottom =
+    Instance.new("Frame")
+
+headerBottom.Size =
+    UDim2.new(
+        1,
+        0,
+        0,
+        10
+    )
+
+headerBottom.Position =
+    UDim2.new(
+        0,
+        0,
+        1,
+        -10
+    )
+
+headerBottom.BackgroundColor3 =
+    DARK
+
+headerBottom.BorderSizePixel =
+    0
+
+headerBottom.Parent =
+    header
+
+--==================================================
+-- TITLE
+--==================================================
+
+local title =
+    Instance.new("TextLabel")
+
+title.Size =
+    UDim2.new(
+        1,
+        -82,
+        0,
+        28
+    )
+
+title.Position =
+    UDim2.fromOffset(
+        12,
+        4
+    )
+
+title.BackgroundTransparency =
+    1
+
+title.Text =
+    "🚗  QUẢN LÝ DÀN ÁO"
+
+title.TextColor3 =
+    GOLD
+
+title.Font =
+    Enum.Font.GothamBold
+
+title.TextSize =
+    12
+
+title.TextXAlignment =
+    Enum.TextXAlignment.Left
+
+title.Parent =
+    header
+
+--==================================================
+-- MINIMIZE
+--==================================================
+
+local minimize =
+    makeButton(
+        header,
+        "−",
+        UDim2.fromOffset(
+            27,
+            25
+        ),
+        UDim2.new(
+            1,
+            -66,
+            0,
+            5
+        )
+    )
+
+minimize.TextColor3 =
+    GOLD
+
+minimize.TextSize =
+    15
+
+--==================================================
+-- CLOSE
+--==================================================
+
+local close =
+    makeButton(
+        header,
+        "×",
+        UDim2.fromOffset(
+            27,
+            25
+        ),
+        UDim2.new(
+            1,
+            -34,
+            0,
+            5
+        )
+    )
+
+close.TextColor3 =
+    RED
+
+close.TextSize =
+    15
+
+--==================================================
+-- SCAN BUTTON
+--==================================================
+
+local scanButton =
+    makeButton(
+        main,
+        "🔍  QUÉT XE NGƯỜI CHƠI",
+        UDim2.new(
+            1,
+            -16,
+            0,
+            27
+        ),
+        UDim2.fromOffset(
+            8,
+            43
+        )
+    )
+
+scanButton.BackgroundColor3 =
+    Color3.fromRGB(
+        37, 31, 18
+    )
+
+scanButton.TextColor3 =
+    GOLD
+
+stroke(
+    scanButton,
+    GOLD,
+    1
+)
+
+--==================================================
+-- INFO
+--==================================================
+
+local info =
+    Instance.new("TextLabel")
+
+info.Size =
+    UDim2.new(
+        1,
+        -16,
+        0,
+        34
+    )
+
+info.Position =
+    UDim2.fromOffset(
+        8,
+        75
+    )
+
+info.BackgroundColor3 =
+    CARD
+
+info.BorderSizePixel =
+    0
+
+info.Text =
+    "Xe: Chưa chọn\nPart: Chưa chọn"
+
+info.TextColor3 =
+    WHITE
+
+info.TextSize =
+    8
+
+info.Font =
+    Enum.Font.Gotham
+
+info.TextXAlignment =
+    Enum.TextXAlignment.Left
+
+info.TextYAlignment =
+    Enum.TextYAlignment.Center
+
+info.Parent =
+    main
+
+corner(
+    info,
+    7
+)
+
+--==================================================
+-- CATEGORY
+--==================================================
+
+local categories = {
+    "BODY",
+    "PAINT",
+    "LIVERY",
+    "LIGHTS",
+    "CHASSIS",
+    "OTHER"
+}
+
+local selectedCategory =
+    "BODY"
+
+local categoryButtons = {}
+
+local tabFrame =
+    Instance.new("Frame")
+
+tabFrame.Size =
+    UDim2.new(
+        1,
+        -16,
+        0,
+        21
+    )
+
+tabFrame.Position =
+    UDim2.fromOffset(
+        8,
+        114
+    )
+
+tabFrame.BackgroundTransparency =
+    1
+
+tabFrame.Parent =
+    main
+
+local tabLayout =
+    Instance.new("UIListLayout")
+
+tabLayout.FillDirection =
+    Enum.FillDirection.Horizontal
+
+tabLayout.Padding =
+    UDim.new(
+        0,
+        3
+    )
+
+tabLayout.Parent =
+    tabFrame
+
+local widths = {
+    42,
+    42,
+    46,
+    42,
+    50,
+    38
+}
+
+for i, category
+    in ipairs(
+        categories
+    ) do
+
+    local b =
+        Instance.new(
+            "TextButton"
+        )
+
+    b.Size =
+        UDim2.fromOffset(
+            widths[i],
+            21
+        )
+
+    b.BackgroundColor3 =
+        CARD
+
+    b.BorderSizePixel =
+        0
+
+    b.Text =
+        category
+
+    b.TextColor3 =
+        GRAY
+
+    b.TextSize =
+        7
+
+    b.Font =
+        Enum.Font.GothamBold
+
+    b.AutoButtonColor =
+        false
+
+    b.Parent =
+        tabFrame
+
+    corner(
+        b,
+        5
+    )
+
+    local s =
+        stroke(
+            b,
+            GOLD,
+            1
+        )
+
+    s.Transparency =
+        1
+
+    categoryButtons[
+        category
+    ] = {
+        Button = b,
+        Stroke = s
+    }
+
+end
+
+--==================================================
+-- PART LIST
+--==================================================
+
+local list =
+    Instance.new(
+        "ScrollingFrame"
+    )
+
+list.Size =
+    UDim2.new(
+        1,
+        -16,
+        0,
+        73
+    )
+
+list.Position =
+    UDim2.fromOffset(
+        8,
+        140
+    )
+
+list.BackgroundColor3 =
+    Color3.fromRGB(
+        12, 12, 12
+    )
+
+list.BorderSizePixel =
+    0
+
+list.ScrollBarThickness =
+    3
+
+list.ScrollBarImageColor3 =
+    GOLD
+
+list.CanvasSize =
+    UDim2.new()
+
+list.Parent =
+    main
+
+corner(
+    list,
+    7
+)
+
+stroke(
+    list,
+    Color3.fromRGB(
+        38, 38, 38
+    ),
+    1
+)
+
+local layout =
+    Instance.new(
+        "UIListLayout"
+    )
+
+layout.Padding =
+    UDim.new(
+        0,
+        3
+    )
+
+layout.Parent =
+    list
+
+layout:GetPropertyChangedSignal(
+    "AbsoluteContentSize"
+):Connect(function()
+
+    list.CanvasSize =
+        UDim2.fromOffset(
+            0,
+            layout.AbsoluteContentSize.Y
+                + 6
+        )
+
+end)
+
+--==================================================
+-- VARIABLES
+--==================================================
+
+local vehicles = {}
+
+local selectedVehicle
+
+local selectedPlayer
+
+local selectedPart
+
+local selectedGroup
+
+local parts = {}
+
+local partIndex = 0
+
+local original = {}
+
+local hiddenObjects = {}
+
+local currentMarker
+
+local markerFolder
+
+--==================================================
+-- PERSISTENT HIDDEN DATA
+--==================================================
+-- Chỉ thêm cơ chế nhớ object đã tháo.
+-- Không thay đổi cách THÁO PART / THÁO CẢ CỤM.
+
+local hiddenRecords = {}
+
+--==================================================
+-- CLEAR LIST
+--==================================================
+
+local function clearList()
+
+    for _, child
+        in ipairs(
+            list:GetChildren()
+        ) do
+
+        if child:IsA(
+            "TextButton"
+        ) then
+
+            child:Destroy()
+
+        end
+
+    end
+
+end
+
+--==================================================
+-- PART NAME FILTER
+--==================================================
+
+local function isValidPartName(
+    obj
+)
+
+    if not obj then
+        return false
+    end
+
+    local name =
+        tostring(
+            obj.Name
+        )
+
+    local clean =
+        name:gsub(
+            "%s+",
+            ""
+        )
+
+    if clean == "" then
+        return false
+    end
+
+    --==============================================
+    -- BỎ TÊN 1 KÝ TỰ
+    --==============================================
+
+    if #clean <= 1 then
+        return false
+    end
+
+    --==============================================
+    -- BỎ MỘT SỐ TÊN KÝ HIỆU 2 KÝ TỰ
+    --==============================================
+
+    local upper =
+        clean:upper()
+
+    local shortNames = {
+        LN = true,
+        XY = true,
+        YZ = true,
+        ZX = true,
+        XX = true,
+        YY = true,
+        ZZ = true
+    }
+
+    if shortNames[
+        upper
+    ] then
+
+        return false
+
+    end
+
+    return true
+
+end
+
+--==================================================
+-- ADD ITEM
+--==================================================
+
+local function addItem(
+    text,
+    callback,
+    color
+)
+
+    local b =
+        Instance.new(
+            "TextButton"
+        )
+
+    b.Size =
+        UDim2.new(
+            1,
+            -6,
+            0,
+            21
+        )
+
+    b.BackgroundColor3 =
+        color or CARD
+
+    b.BorderSizePixel =
+        0
+
+    b.Text =
+        text
+
+    b.TextColor3 =
+        WHITE
+
+    b.TextSize =
+        8
+
+    b.Font =
+        Enum.Font.Gotham
+
+    b.TextXAlignment =
+        Enum.TextXAlignment.Left
+
+    b.AutoButtonColor =
+        false
+
+    b.Parent =
+        list
+
+    corner(
+        b,
+        5
+    )
+
+    b.Activated:
+        Connect(
+            callback
+        )
+
+    return b
+
+end
+
+--==================================================
+-- CATEGORY DETECTION
+--==================================================
+
+local function getCategory(
+    obj
+)
+
+    local name =
+        obj.Name:lower()
+
+    --==============================================
+    -- BODY
+    --==============================================
+
+    if name:find(
+            "kaca",
+            1,
+            true
+        )
+        or name:find(
+            "mica",
+            1,
+            true
+        )
+        or name:find(
+            "windshield",
+            1,
+            true
+        )
+        or name:find(
+            "windscreen",
+            1,
+            true
+        )
+        or name:find(
+            "visor",
+            1,
+            true
+        )
+        or name:find(
+            "screen",
+            1,
+            true
+        )
+        or name:find(
+            "fairing",
+            1,
+            true
+        )
+        or name:find(
+            "body",
+            1,
+            true
+        )
+        or name:find(
+            "cover",
+            1,
+            true
+        )
+        or name:find(
+            "fender",
+            1,
+            true
+        )
+        or name:find(
+            "panel",
+            1,
+            true
+        ) then
+
+        return "BODY"
+
+    end
+
+    --==============================================
+    -- PAINT
+    --==============================================
+
+    if name:find(
+        "paint",
+        1,
+        true
+    ) then
+
+        return "PAINT"
+
+    end
+
+    --==============================================
+    -- LIVERY
+    --==============================================
+
+    if name:find(
+            "livery",
+            1,
+            true
+        )
+        or name:find(
+            "decal",
+            1,
+            true
+        )
+        or name:find(
+            "sticker",
+            1,
+            true
+        )
+        or name:find(
+            "vinyl",
+            1,
+            true
+        )
+        or name:find(
+            "wrap",
+            1,
+            true
+        ) then
+
+        return "LIVERY"
+
+    end
+
+    --==============================================
+    -- LIGHTS
+    --==============================================
+
+    if name:find(
+            "light",
+            1,
+            true
+        )
+        or name:find(
+            "lamp",
+            1,
+            true
+        )
+        or name:find(
+            "headlight",
+            1,
+            true
+        )
+        or name:find(
+            "taillight",
+            1,
+            true
+        )
+        or name:find(
+            "signal",
+            1,
+            true
+        )
+        or name:find(
+            "indicator",
+            1,
+            true
+        ) then
+
+        return "LIGHTS"
+
+    end
+
+    --==============================================
+    -- CHASSIS
+    --==============================================
+
+    if name:find(
+            "chassis",
+            1,
+            true
+        )
+        or name:find(
+            "frame",
+            1,
+            true
+        )
+        or name:find(
+            "swingarm",
+            1,
+            true
+        )
+        or name:find(
+            "fork",
+            1,
+            true
+        )
+        or name:find(
+            "suspension",
+            1,
+            true
+        ) then
+
+        return "CHASSIS"
+
+    end
+
+    return "OTHER"
+
+end
+
+--==================================================
+-- CATEGORY PRIORITY
+--==================================================
+
+local function getPartPriority(
+    obj
+)
+
+    if not obj then
+        return 999
+    end
+
+    local name =
+        obj.Name:lower()
+
+    if name == "kaca" then
+        return 1
+    end
+
+    if name == "mica" then
+        return 2
+    end
+
+    if name:find(
+        "kaca",
+        1,
+        true
+    ) then
+        return 3
+    end
+
+    if name:find(
+        "mica",
+        1,
+        true
+    ) then
+        return 4
+    end
+
+    if name:find(
+        "windshield",
+        1,
+        true
+    ) then
+        return 5
+    end
+
+    if name:find(
+        "windscreen",
+        1,
+        true
+    ) then
+        return 6
+    end
+
+    if name:find(
+        "visor",
+        1,
+        true
+    ) then
+        return 7
+    end
+
+    return 100
+
+end
+
+--==================================================
+-- RESOLVE BASEPART
+--==================================================
+
+local function getBasePart(
+    obj
+)
+
+    if not obj then
+        return nil
+    end
+
+    if obj:IsA(
+        "BasePart"
+    ) then
+
+        return obj
+
+    end
+
+    if obj:IsA(
+        "Model"
+    ) then
+
+        if obj.PrimaryPart
+            and obj.PrimaryPart.Parent then
+
+            return obj.PrimaryPart
+
+        end
+
+        for _, child
+            in ipairs(
+                obj:GetDescendants()
+            ) do
+
+            if child:IsA(
+                "BasePart"
+            ) then
+
+                return child
+
+            end
+
+        end
+
+    end
+
+    if obj:IsA(
+            "Decal"
+        )
+        or obj:IsA(
+            "Texture"
+        ) then
+
+        return obj:
+            FindFirstAncestorWhichIsA(
+                "BasePart"
+            )
+
+    end
+
+    return nil
+
+end
+
+--==================================================
+-- MARKER FOLDER
+--==================================================
+
+local function ensureMarkerFolder()
+
+    if markerFolder
+        and markerFolder.Parent then
+
+        return markerFolder
+
+    end
+
+    markerFolder =
+        Instance.new(
+            "Folder"
+        )
+
+    markerFolder.Name =
+        "VehicleScannerMarkers"
+
+    markerFolder.Parent =
+        workspace
+
+    return markerFolder
+
+end
+
+--==================================================
+-- CLEAR MARKER
+--==================================================
+
+local function clearMarker()
+
+    if currentMarker then
+
+        pcall(function()
+
+            currentMarker:Destroy()
+
+        end)
+
+        currentMarker =
+            nil
+
+    end
+
+end
+
+--==================================================
+-- FALLBACK BOX
+--==================================================
+
+local function createFallbackMarker(
+    basePart
+)
+
+    if not basePart then
+        return nil
+    end
+
+    if not basePart.Parent then
+        return nil
+    end
+
+    local folder =
+        ensureMarkerFolder()
+
+    local box =
+        Instance.new(
+            "BoxHandleAdornment"
+        )
+
+    box.Name =
+        "VehiclePartFallback"
+
+    box.Adornee =
+        basePart
+
+    box.AlwaysOnTop =
+        true
+
+    box.ZIndex =
+        10
+
+    box.Size =
+        basePart.Size
+
+    box.Color3 =
+        GOLD
+
+    box.Transparency =
+        0.25
+
+    box.Parent =
+        folder
+
+    return box
+
+end
+
+--==================================================
+-- MARK SELECTED
+--==================================================
+
+local function markSelected(
+    part
+)
+
+    clearMarker()
+
+    if not part then
+        return
+    end
+
+    if not part.Parent then
+        return
+    end
+
+    local adornee =
+        getBasePart(
+            part
+        )
+
+    if not adornee then
+        return
+    end
+
+    local success,
+        highlight =
+        pcall(function()
+
+            local h =
+                Instance.new(
+                    "Highlight"
+                )
+
+            h.Name =
+                "VehiclePartMarker"
+
+            h.Adornee =
+                adornee
+
+            h.FillColor =
+                GOLD
+
+            h.OutlineColor =
+                GOLD_BRIGHT
+
+            h.FillTransparency =
+                0.18
+
+            h.OutlineTransparency =
+                0
+
+            h.DepthMode =
+                Enum.HighlightDepthMode.AlwaysOnTop
+
+            h.Parent =
+                ensureMarkerFolder()
+
+            return h
+
+        end)
+
+    if success
+        and highlight
+        and highlight.Adornee then
+
+        currentMarker =
+            highlight
+
+        return
+
+    end
+
+    local fallback =
+        createFallbackMarker(
+            adornee
+        )
+
+    currentMarker =
+        fallback
+
+end
+
+--==================================================
+-- VEHICLE FROM SEAT
+--==================================================
+
+local function getVehicleFromSeat(
+    seat
+)
+
+    if not seat then
+        return nil
+    end
+
+    local model =
+        seat:
+        FindFirstAncestorOfClass(
+            "Model"
+        )
+
+    if not model then
+        return nil
+    end
+
+    local current =
+        model
+
+    while current.Parent do
+
+        local parent =
+            current.Parent:
+            FindFirstAncestorOfClass(
+                "Model"
+            )
+
+        if not parent then
+            break
+        end
+
+        local containsSeat =
+            false
+
+        for _, obj
+            in ipairs(
+                parent:GetDescendants()
+            ) do
+
+            if obj:IsA(
+                    "VehicleSeat"
+                )
+                or obj:IsA(
+                    "Seat"
+                ) then
+
+                containsSeat =
+                    true
+
+                break
+
+            end
+
+        end
+
+        if containsSeat then
+
+            current =
+                parent
+
+        else
+
+            break
+
+        end
+
+    end
+
+    return current
+
+end
+
+--==================================================
+-- PERSISTENT PATH
+--==================================================
+-- Lưu đường dẫn tương đối từ vehicle -> object.
+-- Nhờ vậy nếu game tạo lại object bên trong cùng
+-- vehicle thì vẫn tìm được object mới.
+
+local function makeRelativePath(
+    root,
+    object
+)
+
+    if not root
+        or not object then
+
+        return nil
+
+    end
+
+    local path =
+        {}
+
+    local current =
+        object
+
+    while current
+        and current ~= root do
+
+        local parent =
+            current.Parent
+
+        if not parent then
+            return nil
+        end
+
+        local sameIndex =
+            0
+
+        for _, child
+            in ipairs(
+                parent:GetChildren()
+            ) do
+
+            if child.Name ==
+                current.Name
+                and child.ClassName ==
+                    current.ClassName then
+
+                sameIndex += 1
+
+                if child ==
+                    current then
+
+                    break
+
+                end
+
+            end
+
+        end
+
+        if sameIndex == 0 then
+            return nil
+        end
+
+        table.insert(
+            path,
+            1,
+            {
+                Name =
+                    current.Name,
+
+                ClassName =
+                    current.ClassName,
+
+                Index =
+                    sameIndex
+            }
+        )
+
+        current =
+            parent
+
+    end
+
+    if current ~= root then
+        return nil
+    end
+
+    return path
+
+end
+
+--==================================================
+-- PATH KEY
+--==================================================
+
+local function makePathKey(
+    path
+)
+
+    if not path then
+        return ""
+    end
+
+    local result =
+        {}
+
+    for _, node
+        in ipairs(
+            path
+        ) do
+
+        table.insert(
+            result,
+
+            node.ClassName
+            .. "|"
+            .. node.Name
+            .. "|"
+            .. tostring(
+                node.Index
+            )
+        )
+
+    end
+
+    return table.concat(
+        result,
+        "/"
+    )
+
+end
+
+--==================================================
+-- RESOLVE PATH
+--==================================================
+
+local function resolveRelativePath(
+    root,
+    path
+)
+
+    if not root
+        or not path then
+
+        return nil
+
+    end
+
+    local current =
+        root
+
+    for _, node
+        in ipairs(
+            path
+        ) do
+
+        local count =
+            0
+
+        local found =
+            nil
+
+        for _, child
+            in ipairs(
+                current:GetChildren()
+            ) do
+
+            if child.Name ==
+                node.Name
+                and child.ClassName ==
+                    node.ClassName then
+
+                count += 1
+
+                if count ==
+                    node.Index then
+
+                    found =
+                        child
+
+                    break
+
+                end
+
+            end
+
+        end
+
+        if not found then
+            return nil
+        end
+
+        current =
+            found
+
+    end
+
+    return current
+
+end
+
+--==================================================
+-- ADD HIDDEN RECORD
+--==================================================
+
+local function rememberHiddenObject(
+    obj
+)
+
+    if not selectedVehicle
+        or not obj then
+
+        return
+
+    end
+
+    if not obj:IsDescendantOf(
+        selectedVehicle
+    ) then
+
+        return
+
+    end
+
+    local path =
+        makeRelativePath(
+            selectedVehicle,
+            obj
+        )
+
+    if not path then
+        return
+    end
+
+    local key =
+        makePathKey(
+            path
+        )
+
+    for _, record
+        in ipairs(
+            hiddenRecords
+        ) do
+
+        if record.Vehicle ==
+            selectedVehicle
+            and record.Key ==
+                key then
+
+            return
+
+        end
+
+    end
+
+    local originalValue
+
+    if obj:IsA(
+        "BasePart"
+    ) then
+
+        originalValue =
+            obj.LocalTransparencyModifier
+
+    elseif obj:IsA(
+            "Decal"
+        )
+        or obj:IsA(
+            "Texture"
+        ) then
+
+        originalValue =
+            obj.Transparency
+
+    end
+
+    if originalValue ==
+        nil then
+
+        return
+
+    end
+
+    table.insert(
+        hiddenRecords,
+        {
+            Vehicle =
+                selectedVehicle,
+
+            Path =
+                path,
+
+            Key =
+                key,
+
+            ClassName =
+                obj.ClassName,
+
+            Name =
+                obj.Name,
+
+            Original =
+                originalValue
+        }
+    )
+
+end
+
+--==================================================
+-- RE-APPLY HIDDEN
+--==================================================
+
+local function enforceHiddenObjects()
+
+    for _, record
+        in ipairs(
+            hiddenRecords
+        ) do
+
+        local vehicle =
+            record.Vehicle
+
+        if vehicle
+            and vehicle.Parent then
+
+            local obj =
+                resolveRelativePath(
+                    vehicle,
+                    record.Path
+                )
+
+            if obj
+                and obj.ClassName ==
+                    record.ClassName then
+
+                if obj:IsA(
+                    "BasePart"
+                ) then
+
+                    obj.LocalTransparencyModifier =
+                        1
+
+                    hiddenObjects[
+                        obj
+                    ] =
+                        true
+
+                elseif obj:IsA(
+                        "Decal"
+                    )
+                    or obj:IsA(
+                        "Texture"
+                    ) then
+
+                    obj.Transparency =
+                        1
+
+                    hiddenObjects[
+                        obj
+                    ] =
+                        true
+
+                end
+
+            end
+
+        end
+
+    end
+
+end
+
+--==================================================
+-- RESTORE
+--==================================================
+
+local function restoreObject(
+    obj
+)
+
+    if not obj then
+        return
+    end
+
+    local oldValue =
+        original[obj]
+
+    if oldValue == nil then
+        return
+    end
+
+    if obj:IsA(
+        "BasePart"
+    ) then
+
+        obj.LocalTransparencyModifier =
+            oldValue
+
+    elseif obj:IsA(
+            "Decal"
+        )
+        or obj:IsA(
+            "Texture"
+        ) then
+
+        obj.Transparency =
+            oldValue
+
+    end
+
+    original[obj] =
+        nil
+
+    hiddenObjects[obj] =
+        nil
+
+end
+
+--==================================================
+-- RESTORE PERSISTENT RECORDS
+--==================================================
+
+local function restorePersistentObjects()
+
+    for i =
+        #hiddenRecords,
+        1,
+        -1 do
+
+        local record =
+            hiddenRecords[i]
+
+        local vehicle =
+            record.Vehicle
+
+        local obj
+
+        if vehicle
+            and vehicle.Parent then
+
+            obj =
+                resolveRelativePath(
+                    vehicle,
+                    record.Path
+                )
+
+        end
+
+        if obj then
+
+            if obj:IsA(
+                "BasePart"
+            ) then
+
+                obj.LocalTransparencyModifier =
+                    record.Original
+
+            elseif obj:IsA(
+                    "Decal"
+                )
+                or obj:IsA(
+                    "Texture"
+                ) then
+
+                obj.Transparency =
+                    record.Original
+
+            end
+
+            original[obj] =
+                nil
+
+            hiddenObjects[obj] =
+                nil
+
+        end
+
+        table.remove(
+            hiddenRecords,
+            i
+        )
+
+    end
+
+end
+
+--==================================================
+-- HIDE
+--==================================================
+
+local function hideObject(
+    obj
+)
+
+    if not obj then
+        return
+    end
+
+    if not obj.Parent then
+        return
+    end
+
+    --==============================================
+    -- GHI NHỚ TRƯỚC KHI ẨN
+    --==============================================
+
+    rememberHiddenObject(
+        obj
+    )
+
+    if obj:IsA(
+        "BasePart"
+    ) then
+
+        if original[obj] == nil then
+
+            original[obj] =
+                obj.LocalTransparencyModifier
+
+        end
+
+        obj.LocalTransparencyModifier =
+            1
+
+    elseif obj:IsA(
+            "Decal"
+        )
+        or obj:IsA(
+            "Texture"
+        ) then
+
+        if original[obj] == nil then
+
+            original[obj] =
+                obj.Transparency
+
+        end
+
+        obj.Transparency =
+            1
+
+    else
+
+        return
+
+    end
+
+    hiddenObjects[obj] =
+        true
+
+end
+
+--==================================================
+-- REMOVE PART
+--==================================================
+
+local function removePartFromList(
+    obj
+)
+
+    for i = #parts,
+        1,
+        -1 do
+
+        if parts[i] ==
+            obj then
+
+            table.remove(
+                parts,
+                i
+            )
+
+            if i < partIndex then
+
+                partIndex -= 1
+
+            end
+
+        end
+
+    end
+
+    if partIndex < 0 then
+        partIndex = 0
+    end
+
+end
+
+--==================================================
+-- REMOVE GROUP
+--==================================================
+
+local function removeGroupFromList(
+    group
+)
+
+    for i = #parts,
+        1,
+        -1 do
+
+        local obj =
+            parts[i]
+
+        if obj == group
+            or obj:IsDescendantOf(
+                group
+            ) then
+
+            table.remove(
+                parts,
+                i
+            )
+
+            if i < partIndex then
+
+                partIndex -= 1
+
+            end
+
+        end
+
+    end
+
+    if partIndex < 0 then
+        partIndex = 0
+    end
+
+end
+
+--==================================================
+-- RENDER CATEGORY
+--==================================================
+
+local function renderCategory(
+    keepIndex
+)
+
+    clearList()
+
+    clearMarker()
+
+    selectedPart =
+        nil
+
+    selectedGroup =
+        nil
+
+    if keepIndex == nil then
+
+        partIndex = 0
+
+    else
+
+        partIndex =
+            keepIndex
+
+    end
+
+    --================================================
+    -- CATEGORY BUTTONS
+    --================================================
+
+    for category, data
+        in pairs(
+            categoryButtons
+        ) do
+
+        local active =
+            category ==
+            selectedCategory
+
+        data.Button.BackgroundColor3 =
+            active
+            and Color3.fromRGB(
+                52, 40, 18
+            )
+            or CARD
+
+        data.Button.TextColor3 =
+            active
+            and GOLD
+            or GRAY
+
+        data.Stroke.Transparency =
+            active
+            and 0
+            or 1
+
+    end
+
+    if not selectedVehicle then
+
+        info.Text =
+            "Xe: Chưa chọn\nPart: Chưa chọn"
+
+        return
+
+    end
+
+    local filtered =
+        {}
+
+    for _, part
+        in ipairs(
+            parts
+        ) do
+
+        if part
+            and part.Parent
+            and isValidPartName(
+                part
+            )
+            and getCategory(
+                part
+            )
+                == selectedCategory then
+
+            table.insert(
+                filtered,
+                part
+            )
+
+        end
+
+    end
+
+    --================================================
+    -- BODY PRIORITY
+    --================================================
+
+    if selectedCategory ==
+        "BODY" then
+
+        table.sort(
+            filtered,
+            function(a, b)
+
+                local pa =
+                    getPartPriority(
+                        a
+                    )
+
+                local pb =
+                    getPartPriority(
+                        b
+                    )
+
+                if pa ~= pb then
+                    return pa < pb
+                end
+
+                return a.Name:lower()
+                    <
+                    b.Name:lower()
+
+            end
+        )
+
+    end
+
+    if #filtered == 0 then
+
+        partIndex =
+            0
+
+        info.Text =
+            "Xe: " ..
+            selectedPlayer.Name ..
+            "\n" ..
+            selectedCategory ..
+            ": Không có Part"
+
+        addItem(
+            "  Không có Part trong danh mục này",
+            function()
+            end,
+            CARD
+        )
+
+        return
+
+    end
+
+    if partIndex >
+        #filtered then
+
+        partIndex =
+            #filtered
+
+    end
+
+    for index, part
+        in ipairs(
+            filtered
+        ) do
+
+        local itemColor =
+            CARD
+
+        if selectedCategory ==
+            "BODY" then
+
+            itemColor =
+                Color3.fromRGB(
+                    40, 34, 22
+                )
+
+        elseif selectedCategory ==
+            "PAINT" then
+
+            itemColor =
+                Color3.fromRGB(
+                    42, 37, 24
+                )
+
+        elseif selectedCategory ==
+            "LIVERY" then
+
+            itemColor =
+                Color3.fromRGB(
+                    38, 34, 42
+                )
+
+        elseif selectedCategory ==
+            "LIGHTS" then
+
+            itemColor =
+                Color3.fromRGB(
+                    45, 40, 24
+                )
+
+        elseif selectedCategory ==
+            "CHASSIS" then
+
+            itemColor =
+                Color3.fromRGB(
+                    31, 34, 38
+                )
+
+        end
+
+        addItem(
+            "  " ..
+            tostring(
+                part.Name
+            ),
+
+            function()
+
+                if not part.Parent then
+
+                    removePartFromList(
+                        part
+                    )
+
+                    renderCategory(
+                        partIndex
+                    )
+
+                    return
+
+                end
+
+                selectedPart =
+                    part
+
+                selectedGroup =
+                    nil
+
+                local parent =
+                    part.Parent
+
+                while parent
+                    and parent
+                        ~= selectedVehicle do
+
+                    if parent:IsA(
+                        "Model"
+                    ) then
+
+                        selectedGroup =
+                            parent
+
+                        break
+
+                    end
+
+                    parent =
+                        parent.Parent
+
+                end
+
+                partIndex =
+                    index
+
+                markSelected(
+                    selectedPart
+                )
+
+                info.Text =
+                    "Xe: " ..
+                    selectedPlayer.Name ..
+                    "\n" ..
+                    selectedCategory ..
+                    " | " ..
+                    index ..
+                    "/" ..
+                    #filtered ..
+                    " | " ..
+                    selectedPart.Name
+
+            end,
+
+            itemColor
+        )
+
+    end
+
+    --================================================
+    -- KEEP INDEX
+    --================================================
+
+    if keepIndex ~= nil
+        and #filtered > 0 then
+
+        local newIndex =
+            math.clamp(
+                partIndex,
+                1,
+                #filtered
+            )
+
+        local newPart =
+            filtered[
+                newIndex
+            ]
+
+        partIndex =
+            newIndex
+
+        selectedPart =
+            newPart
+
+        selectedGroup =
+            nil
+
+        local parent =
+            newPart.Parent
+
+        while parent
+            and parent
+                ~= selectedVehicle do
+
+            if parent:IsA(
+                "Model"
+            ) then
+
+                selectedGroup =
+                    parent
+
+                break
+
+            end
+
+            parent =
+                parent.Parent
+
+        end
+
+        markSelected(
+            selectedPart
+        )
+
+        info.Text =
+            "Xe: " ..
+            selectedPlayer.Name ..
+            "\n" ..
+            selectedCategory ..
+            " | " ..
+            newIndex ..
+            "/" ..
+            #filtered ..
+            " | " ..
+            selectedPart.Name
+
+    else
+
+        info.Text =
+            "Xe: " ..
+            selectedPlayer.Name ..
+            "\n" ..
+            selectedCategory ..
+            " | " ..
+            #filtered ..
+            " Part"
+
+    end
+
+end
+
+--==================================================
+-- CATEGORY BUTTONS
+--==================================================
+
+for category, data
+    in pairs(
+        categoryButtons
+    ) do
+
+    data.Button.Activated:
+        Connect(function()
+
+            selectedCategory =
+                category
+
+            renderCategory()
+
+        end)
+
+end
+
+--==================================================
+-- SCAN PARTS
+--==================================================
+
+local function scanParts()
+
+    parts = {}
+
+    partIndex = 0
+
+    clearMarker()
+
+    if not selectedVehicle then
+        return
+    end
+
+    for _, obj
+        in ipairs(
+            selectedVehicle:
+            GetDescendants()
+        ) do
+
+        if obj:IsA(
+                "BasePart"
+            )
+            or obj:IsA(
+                "Decal"
+            )
+            or obj:IsA(
+                "Texture"
+            ) then
+
+            table.insert(
+                parts,
+                obj
+            )
+
+        end
+
+    end
+
+    selectedCategory =
+        "BODY"
+
+    renderCategory()
+
+end
+
+--==================================================
+-- SCAN VEHICLES
+--==================================================
+
+local function scanVehicles()
+
+    clearList()
+
+    clearMarker()
+
+    vehicles = {}
+
+    selectedVehicle =
+        nil
+
+    selectedPlayer =
+        nil
+
+    selectedPart =
+        nil
+
+    selectedGroup =
+        nil
+
+    parts = {}
+
+    partIndex = 0
+
+    local found =
+        {}
+
+    local seatCount =
+        0
+
+    --================================================
+    -- SCAN ALL SEATS
+    --================================================
+
+    for _, obj
+        in ipairs(
+            workspace:GetDescendants()
+        ) do
+
+        if obj:IsA(
+                "VehicleSeat"
+            )
+            or obj:IsA(
+                "Seat"
+            ) then
+
+            seatCount += 1
+
+            local occupant =
+                obj.Occupant
+
+            if occupant then
+
+                local character =
+                    occupant.Parent
+
+                local player =
+                    Players:
+                    GetPlayerFromCharacter(
+                        character
+                    )
+
+                if player then
+
+                    local vehicle =
+                        getVehicleFromSeat(
+                            obj
+                        )
+
+                    if vehicle
+                        and vehicle.Parent
+                        and not found[
+                            vehicle
+                        ] then
+
+                        found[
+                            vehicle
+                        ] =
+                            true
+
+                        table.insert(
+                            vehicles,
+                            {
+                                model =
+                                    vehicle,
+
+                                player =
+                                    player
+                            }
+                        )
+
+                    end
+
+                end
+
+            end
+
+        end
+
+    end
+
+    --================================================
+    -- NO VEHICLE
+    --================================================
+
+    if #vehicles == 0 then
+
+        info.Text =
+            "Xe: Không tìm thấy\n" ..
+            "Seat đã quét: " ..
+            tostring(
+                seatCount
+            )
+
+        addItem(
+            "  Không tìm thấy xe đang có người lái",
+            function()
+            end,
+            CARD
+        )
+
+        return
+
+    end
+
+    --================================================
+    -- VEHICLE LIST
+    --================================================
+
+    for _, data
+        in ipairs(
+            vehicles
+        ) do
+
+        local count =
+            0
+
+        for _, obj
+            in ipairs(
+                data.model:
+                GetDescendants()
+            ) do
+
+            if obj:IsA(
+                "BasePart"
+            ) then
+
+                count += 1
+
+            end
+
+        end
+
+        addItem(
+            "🚗 " ..
+            data.player.Name ..
+            " | " ..
+            data.model.Name ..
+            " [" ..
+            count ..
+            "]",
+
+            function()
+
+                if not data.model
+                    or not data.model.Parent then
+
+                    info.Text =
+                        "Xe không còn tồn tại!"
+
+                    return
+
+                end
+
+                selectedVehicle =
+                    data.model
+
+                selectedPlayer =
+                    data.player
+
+                selectedPart =
+                    nil
+
+                selectedGroup =
+                    nil
+
+                scanParts()
+
+            end,
+
+            Color3.fromRGB(
+                43, 35, 19
+            )
+        )
+
+    end
+
+    info.Text =
+        "Tìm thấy " ..
+        #vehicles ..
+        " xe có người lái"
+
+end
+
+--==================================================
+-- SELECT INDEX
+--==================================================
+
+local function selectIndex(
+    index
+)
+
+    if not selectedVehicle then
+        return
+    end
+
+    local filtered =
+        {}
+
+    for i = #parts,
+        1,
+        -1 do
+
+        if not parts[i]
+            or not parts[i].Parent then
+
+            table.remove(
+                parts,
+                i
+            )
+
+        end
+
+    end
+
+    for _, part
+        in ipairs(
+            parts
+        ) do
+
+        if part
+            and part.Parent
+            and isValidPartName(
+                part
+            )
+            and getCategory(
+                part
+            )
+                == selectedCategory then
+
+            table.insert(
+                filtered,
+                part
+            )
+
+        end
+
+    end
+
+    if selectedCategory ==
+        "BODY" then
+
+        table.sort(
+            filtered,
+            function(a, b)
+
+                local pa =
+                    getPartPriority(
+                        a
+                    )
+
+                local pb =
+                    getPartPriority(
+                        b
+                    )
+
+                if pa ~= pb then
+                    return pa < pb
+                end
+
+                return a.Name:lower()
+                    <
+                    b.Name:lower()
+
+            end
+        )
+
+    end
+
+    if #filtered == 0 then
+
+        selectedPart =
+            nil
+
+        selectedGroup =
+            nil
+
+        partIndex =
+            0
+
+        clearMarker()
+
+        info.Text =
+            "Không còn Part"
+
+        renderCategory()
+
+        return
+
+    end
+
+    partIndex =
+        ((index - 1)
+        % #filtered) + 1
+
+    local part =
+        filtered[
+            partIndex
+        ]
+
+    if not part
+        or not part.Parent then
+
+        renderCategory()
+
+        return
+
+    end
+
+    selectedPart =
+        part
+
+    selectedGroup =
+        nil
+
+    local parent =
+        part.Parent
+
+    while parent
+        and parent
+            ~= selectedVehicle do
+
+        if parent:IsA(
+            "Model"
+        ) then
+
+            selectedGroup =
+                parent
+
+            break
+
+        end
+
+        parent =
+            parent.Parent
+
+    end
+
+    markSelected(
+        selectedPart
+    )
+
+    info.Text =
+        "Xe: " ..
+        selectedPlayer.Name ..
+        "\n" ..
+        selectedCategory ..
+        " | " ..
+        partIndex ..
+        "/" ..
+        #filtered ..
+        " | " ..
+        selectedPart.Name
+
+end
+
+--==================================================
+-- ACTION BUTTONS
+--==================================================
+
+local hidePart =
+    makeButton(
+        main,
+        "THÁO PART",
+        UDim2.fromOffset(
+            132,
+            24
+        ),
+        UDim2.fromOffset(
+            8,
+            221
+        )
+    )
+
+hidePart.TextColor3 =
+    GOLD
+
+local hideGroup =
+    makeButton(
+        main,
+        "THÁO CẢ CỤM",
+        UDim2.fromOffset(
+            132,
+            24
+        ),
+        UDim2.fromOffset(
+            146,
+            221
+        )
+    )
+
+hideGroup.TextColor3 =
+    GOLD
+
+--==================================================
+-- HIDE PART
+--==================================================
+
+hidePart.Activated:
+    Connect(function()
+
+        if not selectedPart then
+
+            info.Text =
+                "Chưa chọn Part!"
+
+            return
+
+        end
+
+        local oldIndex =
+            partIndex
+
+        local target =
+            selectedPart
+
+        hideObject(
+            target
+        )
+
+        removePartFromList(
+            target
+        )
+
+        selectedPart =
+            nil
+
+        selectedGroup =
+            nil
+
+        clearMarker()
+
+        renderCategory(
+            oldIndex
+        )
+
+    end)
+
+--==================================================
+-- HIDE GROUP
+--==================================================
+
+hideGroup.Activated:
+    Connect(function()
+
+        if not selectedGroup then
+
+            info.Text =
+                "Không tìm thấy cụm!"
+
+            return
+
+        end
+
+        local oldIndex =
+            partIndex
+
+        local group =
+            selectedGroup
+
+        for _, obj
+            in ipairs(
+                group:
+                GetDescendants()
+            ) do
+
+            if obj:IsA(
+                    "BasePart"
+                )
+                or obj:IsA(
+                    "Decal"
+                )
+                or obj:IsA(
+                    "Texture"
+                ) then
+
+                hideObject(
+                    obj
+                )
+
+            end
+
+        end
+
+        removeGroupFromList(
+            group
+        )
+
+        selectedPart =
+            nil
+
+        selectedGroup =
+            nil
+
+        clearMarker()
+
+        renderCategory(
+            oldIndex
+        )
+
+    end)
+
+--==================================================
+-- NAVIGATION
+--==================================================
+
+local previous =
+    makeButton(
+        main,
+        "‹  MẢNH",
+        UDim2.fromOffset(
+            85,
+            23
+        ),
+        UDim2.fromOffset(
+            8,
+            250
+        )
+    )
+
+previous.TextColor3 =
+    GOLD
+
+local nextPart =
+    makeButton(
+        main,
+        "MẢNH  ›",
+        UDim2.fromOffset(
+            85,
+            23
+        ),
+        UDim2.fromOffset(
+            99,
+            250
+        )
+    )
+
+nextPart.TextColor3 =
+    GOLD
+
+local deselect =
+    makeButton(
+        main,
+        "BỎ CHỌN",
+        UDim2.fromOffset(
+            85,
+            23
+        ),
+        UDim2.fromOffset(
+            190,
+            250
+        )
+    )
+
+--==================================================
+-- RESTORE
+--==================================================
+
+local restore =
+    makeButton(
+        main,
+        "KHÔI PHỤC",
+        UDim2.fromOffset(
+            132,
+            23
+        ),
+        UDim2.fromOffset(
+            146,
+            279
+        )
+    )
+
+restore.TextColor3 =
+    RED
+
+--==================================================
+-- PREVIOUS
+--==================================================
+
+previous.Activated:
+    Connect(function()
+
+        selectIndex(
+            partIndex - 1
+        )
+
+    end)
+
+--==================================================
+-- NEXT
+--==================================================
+
+nextPart.Activated:
+    Connect(function()
+
+        selectIndex(
+            partIndex + 1
+        )
+
+    end)
+
+--==================================================
+-- DESELECT
+--==================================================
+
+deselect.Activated:
+    Connect(function()
+
+        selectedPart =
+            nil
+
+        selectedGroup =
+            nil
+
+        partIndex =
+            0
+
+        clearMarker()
+
+        info.Text =
+            "Đã bỏ chọn Part"
+
+    end)
+
+--==================================================
+-- RESTORE
+--==================================================
+
+restore.Activated:
+    Connect(function()
+
+        -- Khôi phục các object hiện tại
+        for obj in pairs(
+            hiddenObjects
+        ) do
+
+            restoreObject(
+                obj
+            )
+
+        end
+
+        -- Khôi phục cả object đã bị game
+        -- tạo lại / thay instance
+        restorePersistentObjects()
+
+        if selectedVehicle
+            and selectedVehicle.Parent then
+
+            scanParts()
+
+        else
+
+            info.Text =
+                "Đã khôi phục toàn bộ!"
+
+        end
+
+    end)
+
+--==================================================
+-- SCAN
+--==================================================
+
+scanButton.Activated:
+    Connect(
+        scanVehicles
+    )
+
+--==================================================
+-- PERSISTENT HIDE LOOP
+--==================================================
+-- Không thay đổi cơ chế cũ.
+-- Chỉ kiểm tra định kỳ xem game có reset
+-- transparency của part đã tháo hay không.
+
+task.spawn(function()
+
+    while gui
+        and gui.Parent do
+
+        task.wait(
+            0.1
+        )
+
+        pcall(function()
+
+            enforceHiddenObjects()
+
+        end)
+
+    end
+
+end)
+
+--==================================================
+-- FLOATING 🚗
+--==================================================
+
+local floating =
+    Instance.new(
+        "TextButton"
+    )
+
+floating.Name =
+    "FloatingVehicleButton"
+
+floating.Size =
+    UDim2.fromOffset(
+        66,
+        66
+    )
+
+floating.Position =
+    UDim2.new(
+        1,
+        -88,
+        1,
+        -130
+    )
+
+floating.BackgroundColor3 =
+    Color3.fromRGB(
+        10, 10, 10
+    )
+
+floating.BorderSizePixel =
+    0
+
+floating.Text =
+    "🚗"
+
+floating.TextSize =
+    37
+
+floating.TextColor3 =
+    GOLD
+
+floating.Font =
+    Enum.Font.GothamBold
+
+floating.AutoButtonColor =
+    false
+
+floating.ZIndex =
+    20
+
+floating.Parent =
+    gui
+
+corner(
+    floating,
+    23
+)
+
+stroke(
+    floating,
+    GOLD,
+    2
+)
+
+--==================================================
+-- INNER
+--==================================================
+
+local inner =
+    Instance.new(
+        "Frame"
+    )
+
+inner.Size =
+    UDim2.new(
+        1,
+        -8,
+        1,
+        -8
+    )
+
+inner.Position =
+    UDim2.fromOffset(
+        4,
+        4
+    )
+
+inner.BackgroundColor3 =
+    Color3.fromRGB(
+        28, 23, 13
+    )
+
+inner.BackgroundTransparency =
+    0.25
+
+inner.BorderSizePixel =
+    0
+
+inner.Active =
+    false
+
+inner.Selectable =
+    false
+
+inner.ZIndex =
+    19
+
+inner.Parent =
+    floating
+
+corner(
+    inner,
+    20
+)
+
+floating.Text =
+    "🚗"
+
+--==================================================
+-- FLOATING DRAG
+--==================================================
+
+local floatingDragging =
+    false
+
+local floatingDragStart
+
+local floatingStartPosition
+
+local floatingMoved =
+    false
+
+floating.InputBegan:
+    Connect(function(input)
+
+        if input.UserInputType
+            == Enum.UserInputType.Touch
+            or input.UserInputType
+            == Enum.UserInputType.MouseButton1 then
+
+            floatingDragging =
+                true
+
+            floatingMoved =
+                false
+
+            floatingDragStart =
+                input.Position
+
+            floatingStartPosition =
+                floating.Position
+
+            input.Changed:
+                Connect(function()
+
+                    if input.UserInputState
+                        == Enum.UserInputState.End then
+
+                        floatingDragging =
+                            false
+
+                    end
+
+                end)
+
+        end
+
+    end)
+
+UIS.InputChanged:
+    Connect(function(input)
+
+        if not floatingDragging then
+            return
+        end
+
+        if input.UserInputType
+            ~= Enum.UserInputType.Touch
+            and input.UserInputType
+            ~= Enum.UserInputType.MouseMovement then
+
+            return
+
+        end
+
+        local delta =
+            input.Position
+            - floatingDragStart
+
+        if delta.Magnitude > 7 then
+
+            floatingMoved =
+                true
+
+        end
+
+        floating.Position =
+            UDim2.new(
+                floatingStartPosition.X.Scale,
+                floatingStartPosition.X.Offset
+                    + delta.X,
+
+                floatingStartPosition.Y.Scale,
+                floatingStartPosition.Y.Offset
+                    + delta.Y
+            )
+
+    end)
+
+--==================================================
+-- FLOATING OPEN / CLOSE
+--==================================================
+
+floating.Activated:
+    Connect(function()
+
+        if floatingMoved then
+            return
+        end
+
+        main.Visible =
+            not main.Visible
+
+    end)
+
+--==================================================
+-- MINIMIZE
+--==================================================
+
+minimize.Activated:
+    Connect(function()
+
+        main.Visible =
+            false
+
+    end)
+
+--==================================================
+-- CLOSE
+--==================================================
+
+close.Activated:
+    Connect(function()
+
+        clearMarker()
+
+        -- Khôi phục object hiện tại
+        for obj in pairs(
+            hiddenObjects
+        ) do
+
+            restoreObject(
+                obj
+            )
+
+        end
+
+        -- Khôi phục cả object được
+        -- ghi nhớ bằng persistent record
+        restorePersistentObjects()
+
+        if markerFolder then
+
+            pcall(function()
+
+                markerFolder:Destroy()
+
+            end)
+
+            markerFolder =
+                nil
+
+        end
+
+        gui:Destroy()
+
+    end)
+
+--==================================================
+-- DRAG MAIN PANEL
+--==================================================
+
+local dragging =
+    false
+
+local dragStart
+
+local startPosition
+
+title.InputBegan:
+    Connect(function(input)
+
+        if input.UserInputType
+            == Enum.UserInputType.Touch
+            or input.UserInputType
+            == Enum.UserInputType.MouseButton1 then
+
+            dragging =
+                true
+
+            dragStart =
+                input.Position
+
+            startPosition =
+                main.Position
+
+            input.Changed:
+                Connect(function()
+
+                    if input.UserInputState
+                        == Enum.UserInputState.End then
+
+                        dragging =
+                            false
+
+                    end
+
+                end)
+
+        end
+
+    end)
+
+UIS.InputChanged:
+    Connect(function(input)
+
+        if not dragging then
+            return
+        end
+
+        if input.UserInputType
+            ~= Enum.UserInputType.Touch
+            and input.UserInputType
+            ~= Enum.UserInputType.MouseMovement then
+
+            return
+
+        end
+
+        local delta =
+            input.Position
+            - dragStart
+
+        main.Position =
+            UDim2.new(
+                startPosition.X.Scale,
+                startPosition.X.Offset
+                    + delta.X,
+
+                startPosition.Y.Scale,
+                startPosition.Y.Offset
+                    + delta.Y
+            )
+
+    end)
+
+--==================================================
+-- START
+--==================================================
+
+print(
+    "MINI VEHICLE SCANNER FINAL BLACK & GOLD LOADED"
+)
+
+\n
+--==================================================
+-- DDS HUB <-> SCR VISIBILITY BRIDGE
+--==================================================
+
+SetSCRFeatureEnabled(SCRFeatureEnabled)
+
+print("[DDS] CINEMATIC: READY")
