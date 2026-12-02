@@ -3077,7 +3077,13 @@ print("[DDS] VEHICLE CONTROLLER: READY")
 print("[DDS] BOOST POWER:",BOOST_POWER)
 print("[DDS] BRAINROT DETECTOR: READY")
 print("[DDS] BRAINROT MODE: NO TELEPORT")
-print("[DDS] SESSION TIMER STARTED")\n\n--==================================================\n-- MINI VEHICLE SCANNER MODULE (SOURCE PRESERVED)\n--==================================================\n\n--==================================================
+print("[DDS] SESSION TIMER STARTED")
+
+--==================================================
+-- MINI VEHICLE SCANNER MODULE (SOURCE PRESERVED)
+--==================================================
+
+--==================================================
 -- MINI VEHICLE SCANNER
 -- FINAL BLACK & GOLD
 -- DDS HUB STYLE
