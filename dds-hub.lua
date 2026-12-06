@@ -2642,10 +2642,44 @@ do
 		UDim2.fromOffset(244, 68), UDim2.fromOffset(76, 126)
 	)
 	local function makeZoomHold(name, label, pos, direction)
-		local b = holdButton(ZoomGroup, name, label, pos, UDim2.fromOffset(52, 48),
-			function() State.ZoomDirection = direction end,
-			function() if State.ZoomDirection == direction then State.ZoomDirection = 0 end end)
+		local b = Instance.new("TextButton")
+		b.Name = name
+		b.Position = pos
+		b.Size = UDim2.fromOffset(52, 48)
+		b.BackgroundColor3 = Color3.fromRGB(43, 42, 53)
+		b.Text = label
+		b.TextColor3 = TextColor
 		b.TextSize = 20
+		b.Font = Enum.Font.GothamBold
+		b.AutoButtonColor = true
+		b.Parent = ZoomGroup
+		corner(b, 9)
+		stroke(b, Color3.fromRGB(115, 108, 130), 1, 0.45)
+
+		local activeZoomInput = nil
+
+		local function beginZoom(input)
+			if input.UserInputType == Enum.UserInputType.Touch
+				or input.UserInputType == Enum.UserInputType.MouseButton1 then
+				activeZoomInput = input
+				State.ZoomDirection = direction
+			end
+		end
+
+		local function endZoom(input)
+			-- Chỉ kết thúc khi đúng ngón tay/chuột đã bắt đầu giữ nút zoom được thả.
+			-- Chạm nút di chuyển bằng ngón khác sẽ không làm zoom dừng.
+			if activeZoomInput and input == activeZoomInput then
+				activeZoomInput = nil
+				if State.ZoomDirection == direction then
+					State.ZoomDirection = 0
+				end
+			end
+		end
+
+		b.InputBegan:Connect(beginZoom)
+		b.InputEnded:Connect(endZoom)
+		FC_UIS.InputEnded:Connect(endZoom)
 		return b
 	end
 	makeZoomHold("ZoomInHold", "+", UDim2.fromOffset(12, 22), 1)
@@ -2897,12 +2931,11 @@ do
 		local zoomAlpha = 1 - math.exp(-CONFIG.ZoomSmoothness * dt)
 		local tiltAlpha = 1 - math.exp(-CONFIG.TiltSmoothness * dt)
 
-		local safeDt = math.max(dt, 1 / 240)
-		local targetLookVelocity = Vector2.new(
-			-look.X * 0.0035 * CONFIG.RotateSpeed / safeDt,
-			-look.Y * 0.0035 * CONFIG.RotateSpeed / safeDt
+		local targetLookDelta = Vector2.new(
+			-look.X * 0.0035 * CONFIG.RotateSpeed,
+			-look.Y * 0.0035 * CONFIG.RotateSpeed
 		)
-		State.SmoothedLook = State.SmoothedLook:Lerp(targetLookVelocity, lookAlpha)
+		State.SmoothedLook = State.SmoothedLook:Lerp(targetLookDelta, lookAlpha)
 
 		local targetMove = State.MoveVector
 		if targetMove.Magnitude > 1 then targetMove = targetMove.Unit end
@@ -2911,14 +2944,16 @@ do
 		State.SmoothedZoom += (State.ZoomDirection - State.SmoothedZoom) * zoomAlpha
 		State.SmoothedTilt += (State.RollDirection - State.SmoothedTilt) * tiltAlpha
 
+		-- Zoom mượt theo thời gian thực; giới hạn FOV để tránh giật ở hai đầu.
+		local zoomStep = State.SmoothedZoom * 54 * math.min(dt, 1 / 30)
 		FC_Camera.FieldOfView = math.clamp(
-			FC_Camera.FieldOfView - State.SmoothedZoom * 42 * dt,
+			FC_Camera.FieldOfView - zoomStep,
 			1, 170
 		)
 
-		State.Yaw += State.SmoothedLook.X * dt
+		State.Yaw += State.SmoothedLook.X
 		State.Pitch = math.clamp(
-			State.Pitch + State.SmoothedLook.Y * dt,
+			State.Pitch + State.SmoothedLook.Y,
 			math.rad(-85), math.rad(85)
 		)
 		State.Roll += math.rad(55) * CONFIG.RollSpeed * State.SmoothedTilt * dt
@@ -3092,16 +3127,61 @@ Label(
 --==================================================
 
 local Crown = Instance.new("TextButton")
+Crown.Name = "DDS_Main_Floating_Button"
 Crown.Size = UDim2.new(0,60,0,60)
-Crown.Position = UDim2.new(1,-75,1,-75)
+Crown.Position = UDim2.new(0,8,0.20,0) -- 20% tu tren xuong, dat cao hon
 Crown.BackgroundColor3 = C.PANEL
 Crown.Text = "👑"
 Crown.TextSize = 29
+Crown.AutoButtonColor = false
 Crown.Visible = false
+Crown.ZIndex = 300
 Crown.Parent = GUI
 
 Corner(Crown,15)
 Stroke(Crown,C.GOLD,1.5)
+
+-- KEO THA NUT NOI CHINH
+local CrownDragging = false
+local CrownMoved = false
+local CrownDragStart = nil
+local CrownStartPosition = nil
+
+Crown.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.Touch
+		or input.UserInputType == Enum.UserInputType.MouseButton1 then
+		CrownDragging = true
+		CrownMoved = false
+		CrownDragStart = input.Position
+		CrownStartPosition = Crown.Position
+
+		input.Changed:Connect(function()
+			if input.UserInputState == Enum.UserInputState.End then
+				CrownDragging = false
+			end
+		end)
+	end
+end)
+
+UIS.InputChanged:Connect(function(input)
+	if not CrownDragging then return end
+	if input.UserInputType ~= Enum.UserInputType.Touch
+		and input.UserInputType ~= Enum.UserInputType.MouseMovement then
+		return
+	end
+
+	local delta = input.Position - CrownDragStart
+	if delta.Magnitude > 7 then
+		CrownMoved = true
+	end
+
+	Crown.Position = UDim2.new(
+		CrownStartPosition.X.Scale,
+		CrownStartPosition.X.Offset + delta.X,
+		CrownStartPosition.Y.Scale,
+		CrownStartPosition.Y.Offset + delta.Y
+	)
+end)
 
 --==================================================
 -- DRAG
@@ -3150,9 +3230,13 @@ Minimize.MouseButton1Click:Connect(function()
 	Crown.Visible = true
 end)
 
-Crown.MouseButton1Click:Connect(function()
-	Main.Visible = true
-	Crown.Visible = false
+Crown.Activated:Connect(function()
+	if CrownMoved then
+		CrownMoved = false
+		return
+	end
+	Main.Visible = not Main.Visible
+	Crown.Visible = not Main.Visible
 end)
 
 --==================================================
@@ -3401,40 +3485,73 @@ local function ClearAntiRagdollConnections()
 	table.clear(AntiRagdollConnections)
 end
 
+local AntiRagdollBoundHumanoid = nil
+
 local function ApplyAntiRagdoll()
 	ClearAntiRagdollConnections()
+	AntiRagdollBoundHumanoid = nil
 	if not AntiRagdoll then return end
+
 	UpdateCharacter()
-	if not Humanoid then return end
-	pcall(function()
-		Humanoid:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
-		Humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
-		Humanoid:SetStateEnabled(Enum.HumanoidStateType.Physics, false)
-	end)
-	table.insert(AntiRagdollConnections, Humanoid.StateChanged:Connect(function(_, newState)
-		if not AntiRagdoll then return end
+	local targetHumanoid = Humanoid
+	if not targetHumanoid or not targetHumanoid.Parent then return end
+
+	AntiRagdollBoundHumanoid = targetHumanoid
+
+	local function EnforceAntiRagdoll()
+		if not AntiRagdoll or targetHumanoid ~= Humanoid or not targetHumanoid.Parent then
+			return
+		end
+		pcall(function()
+			targetHumanoid:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
+			targetHumanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
+			targetHumanoid:SetStateEnabled(Enum.HumanoidStateType.Physics, false)
+		end)
+	end
+
+	EnforceAntiRagdoll()
+
+	table.insert(AntiRagdollConnections, targetHumanoid.StateChanged:Connect(function(_, newState)
+		if not AntiRagdoll or targetHumanoid ~= Humanoid then return end
 		if newState == Enum.HumanoidStateType.Ragdoll
 			or newState == Enum.HumanoidStateType.FallingDown
 			or newState == Enum.HumanoidStateType.Physics then
+			EnforceAntiRagdoll()
 			pcall(function()
-				Humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+				targetHumanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
 			end)
+		end
+	end))
+
+	-- Re-apply state restrictions in case another local system re-enables them.
+	table.insert(AntiRagdollConnections, targetHumanoid:GetPropertyChangedSignal("Parent"):Connect(function()
+		if targetHumanoid.Parent then
+			EnforceAntiRagdoll()
 		end
 	end))
 end
 
 task.spawn(function()
 	local LastAnti = false
+	local LastBoundHumanoid = nil
+
 	while not Closed do
-		if AntiRagdoll ~= LastAnti then
-			LastAnti = AntiRagdoll
-			if AntiRagdoll then
-				ApplyAntiRagdoll()
-			else
+		UpdateCharacter()
+
+		if not AntiRagdoll then
+			if LastAnti or AntiRagdollBoundHumanoid then
 				ClearAntiRagdollConnections()
+				AntiRagdollBoundHumanoid = nil
 			end
+			LastAnti = false
+			LastBoundHumanoid = nil
+		elseif not LastAnti or Humanoid ~= LastBoundHumanoid or AntiRagdollBoundHumanoid ~= Humanoid then
+			LastAnti = true
+			LastBoundHumanoid = Humanoid
+			ApplyAntiRagdoll()
 		end
-		task.wait(0.25)
+
+		task.wait(0.35)
 	end
 end)
 
@@ -3582,20 +3699,29 @@ RunService.Heartbeat:Connect(function(dt)
 		return
 	end
 	local velocity = root.AssemblyLinearVelocity
+
+	-- BOOST theo huong dau xe, nhung van giu van toc ngang de re lai binh thuong.
+	local look = root.CFrame.LookVector
+	local direction = Vector3.new(look.X, 0, look.Z)
+	if direction.Magnitude < 0.01 then return end
+	direction = direction.Unit
+
 	local horizontal = Vector3.new(velocity.X, 0, velocity.Z)
-	local direction
-	if horizontal.Magnitude > 1 then
-		direction = horizontal.Unit
-	else
-		local look = root.CFrame.LookVector
-		direction = Vector3.new(look.X, 0, look.Z)
-		if direction.Magnitude < 0.01 then return end
-		direction = direction.Unit
-	end
-	local currentSpeed = horizontal.Magnitude
-	local newSpeed = math.min(currentSpeed + BOOST_ACCELERATION * dt, BOOST_POWER)
-	local newVelocity = direction * newSpeed
-	root.AssemblyLinearVelocity = Vector3.new(newVelocity.X, velocity.Y, newVelocity.Z)
+	local forwardSpeed = horizontal:Dot(direction)
+	local lateralVelocity = horizontal - direction * forwardSpeed
+
+	-- Chi loai bo thanh phan di lui; khong xoa thanh phan ngang.
+	forwardSpeed = math.max(0, forwardSpeed)
+	local newForwardSpeed = math.min(
+		forwardSpeed + BOOST_ACCELERATION * dt,
+		BOOST_POWER
+	)
+	local newHorizontal = direction * newForwardSpeed + lateralVelocity
+	root.AssemblyLinearVelocity = Vector3.new(
+		newHorizontal.X,
+		velocity.Y,
+		newHorizontal.Z
+	)
 end)
 
 --==================================================
