@@ -3700,7 +3700,7 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 	local velocity = root.AssemblyLinearVelocity
 
-	-- BOOST theo huong dau xe, nhung van giu van toc ngang de re lai binh thuong.
+	-- BOOST theo huong dau xe; van cho phep re va giam nhe quan tinh ngang.
 	local look = root.CFrame.LookVector
 	local direction = Vector3.new(look.X, 0, look.Z)
 	if direction.Magnitude < 0.01 then return end
@@ -3710,13 +3710,16 @@ RunService.Heartbeat:Connect(function(dt)
 	local forwardSpeed = horizontal:Dot(direction)
 	local lateralVelocity = horizontal - direction * forwardSpeed
 
-	-- Chi loai bo thanh phan di lui; khong xoa thanh phan ngang.
+	-- Chi chan van toc lui. Giam quan tinh ngang nhe theo thoi gian,
+	-- khong ep xe chay thang va khong khoa kha nang danh lai.
 	forwardSpeed = math.max(0, forwardSpeed)
+	local lateralRetention = math.exp(-0.35 * math.max(dt, 0))
 	local newForwardSpeed = math.min(
 		forwardSpeed + BOOST_ACCELERATION * dt,
 		BOOST_POWER
 	)
-	local newHorizontal = direction * newForwardSpeed + lateralVelocity
+	local newHorizontal = direction * newForwardSpeed
+		+ lateralVelocity * lateralRetention
 	root.AssemblyLinearVelocity = Vector3.new(
 		newHorizontal.X,
 		velocity.Y,
